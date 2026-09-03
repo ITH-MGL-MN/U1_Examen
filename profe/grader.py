@@ -20,6 +20,14 @@ EXAMEN_TOKEN = 'a8549559-ad8f-487d-ab34-96c95d15a437'  # token del examen; déja
 TOLERANCIA = 1e-6
 MIN_APROBACION = 0.9        # calificación mínima (0..1) para poder enviar
 
+# ---- Modo DEBUG (solo PC local con el NC del profesor) --------------------
+# Con el NC de abajo en modo local (no Colab) se ignora la ventana de horario
+# para poder probar a cualquier hora. DEBUG_FUERA_DE_HORA=True simula que NO
+# es la hora del examen (para probar el bloqueo). Se puede cambiar en el
+# cuaderno (ej. en una celda: DEBUG_FUERA_DE_HORA = True) antes de una pregunta.
+DEBUG_NC = '16330887'          # NC del profesor que habilita el modo debug
+DEBUG_FUERA_DE_HORA = False    # debug: True simula que NO es la hora del examen
+
 # =====================================================================
 # SEMILLA DETERMINISTA (estable entre sesiones y máquinas)
 # =====================================================================
@@ -53,6 +61,18 @@ def extraer_nc(identificador):
 
     # 3) Sin números: devolver tal cual
     return s
+
+
+def _es_modo_debug(nc):
+    """Modo debug activo SOLO en PC local (no Colab) y con el NC del profesor.
+
+    En este modo no se aplica la ventana de horario del examen, así puedes
+    probar a cualquier hora. Se puede simular 'fuera de horario' poniendo
+    DEBUG_FUERA_DE_HORA = True.
+    """
+    es_local = not globals().get('ES_COLAB', True)
+    return bool(es_local) and str(nc) == str(DEBUG_NC)
+
 
 
 # =====================================================================
@@ -294,11 +314,22 @@ BANCO_MATRIZ = [_p_matriz_errores]
 
 # --- Clasificar: cada ítem → su categoría -------------------------------
 def _p_clasificar_error(rng):
-    items = ['Guardar π como 3.14 en el código',
-             'Calcular e^x usando solo 3 términos de su serie',
-             'Obtener 0.1 + 0.2 = 0.30000000000000004']
-    categorias = ['Error de redondeo', 'Error de truncamiento']
-    sol = [0, 1, 0]  # redondeo, truncamiento, redondeo
+    items = [
+        'Redondear π a 2 decimales (3.14) en el código',
+        'Truncar (cortar) π a 2 decimales (3.14) en el código',
+        'Calcular e^x usando solo 3 términos de su serie de Taylor',
+        'Calcular 0.1 + 0.2 y obtener 0.30000000000000004',
+    ]
+    # A unos alumnos la 4ª categoría les sale 'Punto flotante' y a otros
+    # 'Ninguno de los anteriores'. El ítem de 0.1+0.2 corresponde a esa 4ª.
+    cuarta = str(rng.choice(['Punto flotante', 'Ninguno de los anteriores']))
+    categorias = [
+        'Error de redondeo',
+        'Error de truncamiento (dígitos)',
+        'Error de truncamiento (algoritmo)',
+        cuarta,
+    ]
+    sol = [0, 1, 2, 3]  # redondeo, trunc (dígitos), trunc (algoritmo), 4ª categoría
     return ({'titulo': 'Clasifica el origen del error', 'tipo': 'clasificar',
              'texto': 'Para cada situación, elige con el **desplegable** el tipo de error que la origina.'
                       ' Cada ítem vale 1 punto.',
@@ -368,7 +399,7 @@ TIPOS = [
     {'banco': BANCO_GRAD,       'peso': 2},   # 1.3 simple (iteración gradiente)
     {'banco': BANCO_DIVERGENCIA, 'peso': 1},  # 1.3 opción (divergencia)
     {'banco': BANCO_MATRIZ,     'peso': 5},   # matriz: relacionar filas (1 pt por fila)
-    {'banco': BANCO_CLASIFICAR, 'peso': 3},  # clasificar (1 pt por ítem)
+    {'banco': BANCO_CLASIFICAR, 'peso': 4},  # clasificar (1 pt por ítem)
     {'banco': BANCO_ORDENAR,    'peso': 4},  # ordenar (1 pt por paso)
     {'banco': BANCO_COMPLETA,   'peso': 2},  # completa (fill-the-blanks)
     {'banco': BANCO_SLIDER,     'peso': 1},  # slider (valor numérico)
@@ -415,30 +446,41 @@ def _crear_widget_respuesta(i, p, marco):
         marco.f_globals['resp_' + str(i)] = w
         display(w)
     elif t == 'matriz':
-        # Matriz de radios: una fila por ítem (RadioButtons) y columnas = opciones
+        # Cada FILA (fórmula/operación) arriba y, debajo, un desplegable con
+        # la COLUMNA (tipo de error) que le corresponde. Igual que "clasificar".
         cols = p['columnas']
-        radios = []
+        ds = []
+        hijos = []
         for fila_lbl in p['filas']:
-            rb = widgets.RadioButtons(
+            hijos.append(widgets.HTML(f'<div style="margin-top:8px;font-weight:bold">{fila_lbl}</div>'))
+            d = widgets.Dropdown(
                 options=[(c, k) for k, c in enumerate(cols)],
                 value=None,
-                description=f'{fila_lbl}:',
-                style={'description_width': 'initial'},
+                description='Elige:',
+                layout=widgets.Layout(width='540px'),
             )
-            radios.append(rb)
-        marco.f_globals['resp_' + str(i)] = radios
-        display(widgets.VBox(radios))
+            ds.append(d)
+            hijos.append(d)
+        marco.f_globals['resp_' + str(i)] = ds
+        display(widgets.VBox(hijos))
     elif t in ('clasificar', 'ordenar'):
-        # un Dropdown por ítem/paso → categoría o posición
+        # Un ítem por línea: el texto del ítem arriba y su desplegable abajo,
+        # con ancho suficiente para que se lea la opción elegida.
         opcs = p.get('opciones') or p.get('categorias') or []
         ds = []
+        hijos = []
         for it in p['items']:
-            d = widgets.Dropdown(options=[(o, k) for k, o in enumerate(opcs)],
-                                 value=None, description=f'{it}:',
-                                 style={'description_width': 'initial'})
+            hijos.append(widgets.HTML(f'<div style="margin-top:8px;font-weight:bold">{it}</div>'))
+            d = widgets.Dropdown(
+                options=[(o, k) for k, o in enumerate(opcs)],
+                value=None,
+                description='Elige:',
+                layout=widgets.Layout(width='540px'),
+            )
             ds.append(d)
+            hijos.append(d)
         marco.f_globals['resp_' + str(i)] = ds
-        display(widgets.VBox(ds))
+        display(widgets.VBox(hijos))
     elif t == 'completa':
         txs = []
         for h in p['huecos']:
@@ -601,31 +643,63 @@ _EXAMEN = None
 _INTENTO = 1            # número de intento actual (se lee del servidor)
 _INTENTO_LEIDO = False  # evita volver a consultar en cada pregunta
 _CORREGIR = False       # bandera: ya se dio la oportunidad de corregir en este intento
+_BLOQUEADO = None       # si el servidor dice que no es hora del examen, guarda el motivo
 
 
 def _sincronizar_intento(alumno, forzar=False):
     """Lee del servidor el intento actual (accion 'intento') para la semilla.
 
-    Si se cierra la sesión sin enviar, el intento no cambia y se regenera el
-    mismo examen; cuando ya envió, el servidor devuelve el siguiente intento
-    y la semilla cambia (examen distinto).
+    Si la tarea tiene un examen activo, el servidor valida aquí la ventana de
+    horario: fuera de la hora de clase marca _BLOQUEADO y no se puede ni
+    empezar a responder. En modo DEBUG local (NC del profesor) se ignora esa
+    ventana para poder probar a cualquier hora.
     """
-    global _INTENTO, _INTENTO_LEIDO
+    global _INTENTO, _INTENTO_LEIDO, _BLOQUEADO, _CORREGIR
     if _INTENTO_LEIDO and not forzar:
         return _INTENTO
     import requests
     nc = extraer_nc(alumno)
+    debug = _es_modo_debug(nc)
+
+    # Modo debug: simular que NO es la hora del examen (para probar el bloqueo)
+    if debug and globals().get('DEBUG_FUERA_DE_HORA'):
+        _BLOQUEADO = 'Modo debug: simulación de "no es la hora del examen".'
+        print('🚫 (modo debug) No es el momento de hacer el examen.')
+        print('   ', _BLOQUEADO)
+        _INTENTO_LEIDO = True
+        return _INTENTO
+
     try:
         r = requests.post(APPS_SCRIPT_URL, json={
             'accion': 'intento', 'token': WEBHOOK_TOKEN, 'NC': nc, 'tarea': TAREA
         }, timeout=20).json()
         if r.get('status') == 'ok':
-            _INTENTO = int((r.get('data') or {}).get('intento', 1) or 1)
-            print(f'🎯 Intento {_INTENTO} para NC {nc}')
+            d = r.get('data') or {}
+            _INTENTO = int(d.get('semilla') or d.get('intento') or 1)   # semilla = juego de preguntas
+            _CORREGIR = (int(d.get('intento', 0) or 0) >= 1)            # intento >= 1 = usó corrección
+            _BLOQUEADO = None
+            linea = f'🎯 Semilla {_INTENTO} para NC {nc}'
+            if d.get('estado'):
+                linea += '  ·  ' + str(d.get('estado'))
+            print(linea)
+        elif debug:
+            # En modo debug se ignora el error de ventana del servidor
+            _BLOQUEADO = None
+            print(f'🔧 Modo DEBUG (NC {nc}): se ignora la ventana y puedes probar a cualquier hora.')
+            print(f'🎯 Semilla {_INTENTO} para NC {nc}')
         else:
-            print('⚠️ No se pudo leer tu intento (', r.get('message'), '). Uso intento', _INTENTO)
+            _BLOQUEADO = str(r.get('message') or 'no se pudo leer el intento')
+            print('🚫 No es el momento de hacer el examen.')
+            print('   ', _BLOQUEADO)
+            _INTENTO_LEIDO = True
+            return _INTENTO
     except Exception as e:
-        print('⚠️ No se pudo conectar para leer tu intento (', e, '). Uso intento', _INTENTO)
+        if debug:
+            _BLOQUEADO = None
+            print(f'🔧 Modo DEBUG (NC {nc}): sin conexión al servidor; se continúa localmente.')
+            print(f'🎯 Semilla {_INTENTO} para NC {nc}')
+        else:
+            print('⚠️ No se pudo conectar para leer tu intento (', e, '). Uso intento', _INTENTO)
     _INTENTO_LEIDO = True
     return _INTENTO
 
@@ -641,29 +715,47 @@ def leer_intento():
     return _sincronizar_intento(alumno, forzar=True)
 
 
+def _marcar_correccion(alumno):
+    """Registra en el servidor que el alumno ya usó su corrección (80-90)."""
+    global _CORREGIR
+    _CORREGIR = True
+    import requests
+    try:
+        nc = extraer_nc(alumno)
+        r = requests.post(APPS_SCRIPT_URL, json={
+            'accion': 'corregir', 'token': EXAMEN_TOKEN, 'NC': nc, 'tarea': TAREA
+        }, timeout=20).json()
+        if r.get('status') != 'ok':
+            print('   (no se pudo registrar la corrección en el servidor)')
+    except Exception:
+        pass
+
+
 def _avanzar_intento(alumno):
     """Registra en el servidor un nuevo intento (accion 'avanzar') e invalida el examen."""
     global _EXAMEN, _INTENTO, _INTENTO_LEIDO, _CORREGIR
     import requests
     nc = extraer_nc(alumno)
+    npreg = len(_EXAMEN.pesos) if _EXAMEN is not None else 13
     nuevo = None
     try:
         r = requests.post(APPS_SCRIPT_URL, json={
-            'accion': 'avanzar', 'token': EXAMEN_TOKEN, 'NC': nc, 'tarea': TAREA
+            'accion': 'avanzar', 'token': EXAMEN_TOKEN, 'NC': nc, 'tarea': TAREA,
+            'nPreguntas': npreg
         }, timeout=20).json()
         if r.get('status') == 'ok':
-            nuevo = int((r.get('data') or {}).get('intento', 1) or 1)
+            nuevo = int((r.get('data') or {}).get('semilla') or ((r.get('data') or {}).get('intento')) or 1)
         else:
-            print('⚠️ No se pudo registrar el nuevo intento (', r.get('message'), ').')
+            print('⚠️ No se pudo registrar la nueva semilla (', r.get('message'), ').')
     except Exception as e:
-        print('⚠️ No se pudo conectar para registrar el nuevo intento (', e, ').')
+        print('⚠️ No se pudo conectar para registrar la nueva semilla (', e, ').')
     if nuevo is None:
         nuevo = _INTENTO + 1
     _INTENTO = nuevo
     _INTENTO_LEIDO = True
     _EXAMEN = None
     _CORREGIR = False
-    print(f'🔄 Nuevo intento {nuevo}. Vuelve a ejecutar las celdas de las preguntas para generar tu nuevo examen.')
+    print(f'🔄 Vuelve a ejecutar las celdas de las preguntas para generar tu nuevo examen.')
     return nuevo
 
 
@@ -681,13 +773,27 @@ def pregunta(numero):
     """
     import inspect
     global _EXAMEN
+    marco0 = inspect.currentframe().f_back
+    alumno0 = marco0.f_globals.get('alumno_id')
+    debug = bool(alumno0) and _es_modo_debug(extraer_nc(alumno0))
+
+    # Fuera de la ventana (solo aplica en modo normal, no en debug)
+    if _BLOQUEADO and not debug:
+        print('🚫 No es el momento de hacer el examen.')
+        print('   ', _BLOQUEADO)
+        return None
     if _EXAMEN is None:
         marco = inspect.currentframe().f_back
         alumno = marco.f_globals.get('alumno_id')
         if not alumno:
             print('Primero identifícate con tu correo institucional.')
             return None
-        _sincronizar_intento(alumno)  # define la semilla según el intento
+        # En debug se re-evalúa cada vez (para que cambie DEBUG_FUERA_DE_HORA)
+        _sincronizar_intento(alumno, forzar=debug)
+        if _BLOQUEADO:
+            print('🚫 No es el momento de hacer el examen.')
+            print('   ', _BLOQUEADO)
+            return None
         _EXAMEN = Examen(alumno).generar()
     if 1 <= numero <= len(_EXAMEN.preguntas):
         marco = inspect.currentframe().f_back
@@ -749,6 +855,10 @@ def calificar():
     """
     import inspect
     global _CORREGIR
+    if _BLOQUEADO:
+        print('🚫 No es el momento de hacer el examen.')
+        print('   ', _BLOQUEADO)
+        return 0.0
     if _EXAMEN is None:
         print('Primero ejecuta las celdas de las preguntas.')
         return 0.0
@@ -771,7 +881,7 @@ def calificar():
         return calif
 
     if pct >= 80.0 and not _CORREGIR:  # 80–90 primera vez: corregir una vez
-        _CORREGIR = True
+        _marcar_correccion(alumno)
         print('🟡 Tu calificación está entre 80% y 90%, por lo que NO se envió.')
         print('   Puedes corregir tus respuestas UNA vez y volver a ejecutar esta celda.')
         return calif
