@@ -190,24 +190,34 @@ def _p_eabs(rng):
 BANCO_EABS = [_p_eabs]
 
 
-# --- 1.2 Pregunta 5: reusar una función (error relativo) ---------------
+# --- 1.2 Pregunta 5: reusar una función (error absoluto -> error relativo) ---
 def _p_erel(rng):
-    a = float(rng.integers(10, 99)) / 10.0
-    b = float(rng.integers(10, 99)) / 10.0
-    if builtins.abs(a - b) < 1e-9:
-        b = a + 0.5
-    casos = [((a, b), builtins.abs(a - b) / builtins.abs(a))]
+    def par():
+        a = float(rng.integers(10, 99)) / 10.0
+        b = float(rng.integers(10, 99)) / 10.0
+        if builtins.abs(a - b) < 1e-9:
+            b = a + 0.5
+        return a, b
 
-    c = float(rng.integers(10, 99)) / 10.0
-    d = float(rng.integers(10, 99)) / 10.0
-    if builtins.abs(c - d) < 1e-9:
-        d = c + 0.5
-    casos.append(((c, d), builtins.abs(c - d) / builtins.abs(c)))
+    casos_ea = []
+    casos_er = []
+    for _ in range(2):
+        a, b = par()
+        casos_ea.append(((a, b), builtins.abs(a - b)))                    # error_absoluto
+        casos_er.append(((a, b), builtins.abs(a - b) / builtins.abs(a)))  # error_rel
+
+    texto = ('Escribe **desde cero** la función `error_absoluto(x_v, x_a)` que regrese '
+             r'$E_a = |x_v - x_a|$.<br>'
+             'Después define la función `error_rel(x_v, x_a)` que regrese '
+             r'$E_r = E_a / |x_v|$ **reutilizando** a `error_absoluto` (llámala adentro): '
+             r'`return error_absoluto(x_v, x_a) / abs(x_v)`.') 
 
     return ({'titulo': 'Reusa una función: error relativo', 'tipo': 'funcion',
-             'texto': 'Define la función `error_rel(x_v, x_a)` que regrese '
-                      r'$E_r = E_a / |x_v|$. Puedes reusar dentro la fórmula del error absoluto.',
-             'funcion': 'error_rel', 'casos': casos}, None)
+             'texto': texto,
+             'funciones': [
+                 {'funcion': 'error_absoluto', 'casos': casos_ea},
+                 {'funcion': 'error_rel', 'casos': casos_er},
+             ]}, None)
 
 
 BANCO_EREL = [_p_erel]
@@ -429,28 +439,32 @@ def _p_ordenar_promedio(rng):
 BANCO_ORDENAR = [_p_ordenar_promedio]
 
 
-# --- Completa (fill-the-blanks) en un fragmento de código --------------
-def _p_completa_error(rng):
-    texto = ('Completa los **dos huecos** del código para calcular el error relativo:\n\n'
-             '```python\n'
-             'Ea = abs(x_v -  <H1> )\n'
-             'Er = Ea /  <H2> \n'
-             '```')
-    sol = [['x_a', 'xa'], ['abs(x_v)', 'abs(xv)']]
-    return ({'titulo': 'Completa el código del error relativo', 'tipo': 'completa',
-             'texto': texto, 'huecos': ['H1', 'H2']}, sol)
-
-
-BANCO_COMPLETA = [_p_completa_error]
-
-
-# --- Slider: elegir un valor numérico ----------------------------------
+# --- Slider: elegir un valor numérico (dinámica) -----------------------
 def _p_slider_iteraciones(rng):
+    # Parámetros variables por semilla
+    e0 = float(rng.choice([0.4, 0.6, 0.8, 1.0]))     # error inicial
+    umbral = float(rng.choice([0.05, 0.1]))           # tope del error
+    estricto = bool(rng.choice([True, False]))        # 'menor a' (True) o 'menor o igual a' (False)
+
+    def cumple(err):
+        return err < umbral if estricto else err <= umbral
+
+    # Simula reducir a la mitad cada iteración hasta cumplir la condición
+    err = e0
+    k = 0
+    while not cumple(err):
+        err *= 0.5
+        k += 1
+        if k > 100:      # seguridad (nunca debería pasar)
+            break
+    k = builtins.max(1, k)
+
+    comparador = '**menor a**' if estricto else '**menor o igual a**'
+    texto = ('Un método numérico reduce el error a la **mitad** en cada iteración. '
+             f'Empieza con un error de {e0:g}. Usa el slider para indicar cuántas iteraciones '
+             f'se necesitan para que el error quede {comparador} {umbral:g}.')
     return ({'titulo': 'Iteraciones para reducir el error', 'tipo': 'slider',
-             'texto': ('Un método numérico reduce el error a la **mitad** en cada iteración. '
-                       'Empieza con un error de 0.8. Usa el slider para indicar cuántas iteraciones '
-                       'se necesitan para que el error quede **menor a 0.05**.'),
-             'min': 1, 'max': 10, 'step': 1}, 5)
+             'texto': texto, 'min': 1, 'max': k + 2, 'step': 1}, k)
 
 
 BANCO_SLIDER = [_p_slider_iteraciones]
@@ -470,11 +484,10 @@ TIPOS = [
     {'banco': BANCO_EREL,       'peso': 2},   # 1.2 función (error relativo)
     {'banco': BANCO_REDONDEO,   'peso': 1},   # 1.2 opción (redondeo)
     {'banco': BANCO_GRAD,       'peso': 2},   # 1.3 simple (iteración gradiente)
-    {'banco': BANCO_DIVERGENCIA, 'peso': 1},  # 1.3 opción (divergencia)
+    {'banco': BANCO_DIVERGENCIA, 'peso': 3},  # 1.3 opción (divergencia)
     {'banco': BANCO_MATRIZ,     'peso': 5},   # matriz: relacionar filas (1 pt por fila)
     {'banco': BANCO_CLASIFICAR, 'peso': 4},  # clasificar (1 pt por ítem)
     {'banco': BANCO_ORDENAR,    'peso': 4},  # ordenar (1 pt por paso)
-    {'banco': BANCO_COMPLETA,   'peso': 2},  # completa (fill-the-blanks)
     {'banco': BANCO_SLIDER,     'peso': 1},  # slider (valor numérico)
 ]
 
@@ -486,7 +499,11 @@ def _render_pregunta(i, p, peso=None, total=None):
     display(Markdown(p['texto']))
     t = p['tipo']
     if t == 'funcion':
-        display(Markdown(f"Define la función `{p['funcion']}` en una celda de código y ejecútala."))
+        specs = p.get('funciones') or [{'funcion': p.get('funcion')}]
+        nombres = ', '.join('`' + s['funcion'] + '`' for s in specs)
+        verbo = 'la función' if len(specs) == 1 else 'las funciones'
+        fin = 'ejecútala.' if len(specs) == 1 else 'ejecútalas.'
+        display(Markdown(f"Define {verbo} {nombres} en una celda de código y {fin}"))
 
 
 def _etiqueta(texto):
@@ -556,14 +573,6 @@ def _crear_widget_respuesta(i, p, marco):
             ds.append(d)
             display(d)
         marco.f_globals['resp_' + str(i)] = ds
-    elif t == 'completa':
-        txs = []
-        for h in p['huecos']:
-            tx = widgets.Text(value='', description=f'{h}:',
-                              style={'description_width': 'initial'})
-            txs.append(tx)
-        marco.f_globals['resp_' + str(i)] = txs
-        display(widgets.VBox(txs))
     elif t == 'slider':
         st = float(p.get('step', 1))
         if st < 1:
@@ -624,28 +633,32 @@ class Examen:
         return False
 
     def _calificar_funcion(self, i, p, peso, marco):
-        fn = marco.f_globals.get(p['funcion']) if marco else None
-        if fn is None:
-            return {'i': i, 'estado': 'sin respuesta', 'puntos': 0.0, 'peso': peso, 'sol': p, 'val': None}
-        casos = p.get('casos') or []
-        if not casos:
-            return {'i': i, 'estado': 'sin respuesta', 'puntos': 0.0, 'peso': peso, 'sol': p, 'val': None}
+        # Soporta una sola función (p['funcion']/p['casos']) o varias
+        # (p['funciones'] = [{funcion, casos}, ...]) como en la pregunta 5.
+        specs = p.get('funciones') or [{'funcion': p.get('funcion'), 'casos': p.get('casos') or []}]
         aciertos = 0
+        total_casos = 0
         detalle = []
-        for caso in casos:
-            entrada, esperado = caso[0], caso[1]
-            res = None
-            ok = False
-            try:
-                res = fn(*entrada) if isinstance(entrada, tuple) else fn(entrada)
-                ok = builtins.abs(builtins.float(res) - esperado) <= TOLERANCIA * builtins.max(1.0, builtins.abs(esperado))
-            except Exception:
+        for spec in specs:
+            fn = marco.f_globals.get(spec['funcion']) if marco else None
+            for caso in (spec.get('casos') or []):
+                total_casos += 1
+                entrada, esperado = caso[0], caso[1]
+                res = None
                 ok = False
-            if ok:
-                aciertos += 1
-            detalle.append((entrada, esperado, res, ok))
-        puntos = peso * aciertos / builtins.len(casos)
-        estado = 'correcta' if aciertos == builtins.len(casos) else ('parcial' if aciertos > 0 else 'incorrecta')
+                if fn is not None:
+                    try:
+                        res = fn(*entrada) if isinstance(entrada, tuple) else fn(entrada)
+                        ok = builtins.abs(builtins.float(res) - esperado) <= TOLERANCIA * builtins.max(1.0, builtins.abs(esperado))
+                    except Exception:
+                        ok = False
+                if ok:
+                    aciertos += 1
+                detalle.append((spec['funcion'], entrada, esperado, res, ok))
+        if total_casos == 0:
+            return {'i': i, 'estado': 'sin respuesta', 'puntos': 0.0, 'peso': peso, 'sol': p, 'val': None}
+        puntos = peso * aciertos / total_casos
+        estado = 'correcta' if aciertos == total_casos else ('parcial' if aciertos > 0 else 'incorrecta')
         return {'i': i, 'estado': estado, 'puntos': puntos, 'peso': peso, 'sol': p, 'val': detalle}
 
     def _calificar_matriz(self, i, p, sol, peso, val):
@@ -666,25 +679,6 @@ class Examen:
         estado = 'correcta' if aciertos == n else ('parcial' if aciertos > 0 else 'incorrecta')
         return {'i': i, 'estado': estado, 'puntos': puntos, 'peso': peso, 'sol': sol, 'val': val}
 
-    def _calificar_completa(self, i, p, sol, peso, val):
-        # val = lista de textos; sol = lista de listas de respuestas aceptadas
-        if val is None:
-            return {'i': i, 'estado': 'sin respuesta', 'puntos': 0.0, 'peso': peso, 'sol': sol, 'val': None}
-        n = builtins.len(sol)
-        if n == 0:
-            return {'i': i, 'estado': 'sin respuesta', 'puntos': 0.0, 'peso': peso, 'sol': sol, 'val': val}
-        aciertos = 0
-        try:
-            for j, acept in enumerate(sol):
-                acept_set = builtins.set(str(a).strip().lower() for a in (acept if isinstance(acept, (list, tuple, set)) else [acept]))
-                if str(val[j]).strip().lower() in acept_set:
-                    aciertos += 1
-        except Exception:
-            aciertos = 0
-        puntos = peso * aciertos / n
-        estado = 'correcta' if aciertos == n else ('parcial' if aciertos > 0 else 'incorrecta')
-        return {'i': i, 'estado': estado, 'puntos': puntos, 'peso': peso, 'sol': sol, 'val': val}
-
     def calificar(self, respuestas, marco=None):
         filas = []
         for i, (p, sol) in enumerate(zip(self.preguntas, self.soluciones), 1):
@@ -697,9 +691,6 @@ class Examen:
                 continue
             if p['tipo'] in ('parejas', 'clasificar', 'ordenar'):
                 filas.append(self._calificar_matriz(i, p, sol, peso, respuestas.get(i)))
-                continue
-            if p['tipo'] == 'completa':
-                filas.append(self._calificar_completa(i, p, sol, peso, respuestas.get(i)))
                 continue
             val = respuestas.get(i)
             if val is None:
@@ -812,7 +803,7 @@ def _avanzar_intento(alumno):
     global _EXAMEN, _INTENTO, _INTENTO_LEIDO, _CORREGIR
     import requests
     nc = extraer_nc(alumno)
-    npreg = len(_EXAMEN.pesos) if _EXAMEN is not None else 13
+    npreg = len(_EXAMEN.pesos) if _EXAMEN is not None else 12
     nuevo = None
     try:
         r = requests.post(APPS_SCRIPT_URL, json={
