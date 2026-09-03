@@ -256,30 +256,78 @@ BANCO_GRAD = [_p_gradiente]
 
 
 # --- 1.3 Pregunta 8: convergencia / divergencia (opción) ---------------
-def _p_divergencia(rng):
-    eta_divergente = round(float(rng.uniform(1.05, 1.25)), 2)
-    eta_convergente_1 = round(float(rng.uniform(0.10, 0.40)), 2)
-    eta_convergente_2 = round(float(rng.uniform(0.50, 0.80)), 2)
+def _pasos_grad(eta):
+    """Iteraciones para converger (x0=-2, |x-3|<=1e-4). None si NO converge."""
+    r = builtins.abs(1.0 - 2.0 * eta)
+    if r >= 1.0:
+        return None
+    if r == 0.0:
+        return 1
+    return builtins.max(1, builtins.int(math.ceil(math.log(2e-5) / math.log(r))))
 
-    opciones = [
-        f'η = {eta_convergente_1:g}',
-        f'η = {eta_convergente_2:g}',
-        f'η = {eta_divergente:g}'
-    ]
-    rng.shuffle(opciones)
-    idx_correcto = opciones.index(f'η = {eta_divergente:g}')
+
+def _p_divergencia(rng):
+    # η convergentes con pasos TODOS DISTINTOS (x0=-2, tol 1e-4)
+    rapido = [0.3, 0.35, 0.4, 0.45, 0.5]   # pasos ≈ 12, 9, 7, 5, 1
+    lento  = [0.2, 0.25]                   # pasos ≈ 22, 16
+    div    = [1.05, 1.15, 1.25]            # divergen
+    conv_all = rapido + lento              # todos distintos
+
+    def elegir(pool, k):
+        pool = list(pool)
+        rng.shuffle(pool)
+        return pool[:k]
+
+    X = int(rng.integers(10, 13))     # umbral de pasos (10..12)
+    pedir = str(rng.choice(['diverge', 'converge']))
+
+    if pedir == 'diverge':
+        etas = elegir(conv_all, 2) + elegir(div, 1)
+        correcta = builtins.next(j for j, e in enumerate(etas) if _pasos_grad(e) is None)
+        titulo = 'Comportamiento de divergencia'
+        cuerpo = ('Prueba cada valor de paso ($\\eta$) en el widget manteniendo $x_0=-2.0$ y presiona '
+                  '**"Siguiente Iteración"**. ¿Con cuál de estos valores de $\\eta$ el método '
+                  '**DIVERGE** (el error crece o se dispara la gráfica)?')
+    else:
+        meta = str(rng.choice(['más rápido', 'más lento']))
+        # ~75% de las veces al menos una converge en <= X; ~25% ninguna -> "Ninguna"
+        if rng.random() < 0.75:
+            etas = elegir(rapido, 3)         # pasos ≤ 12 y distintos -> siempre hay al menos una <= X
+        else:
+            etas = elegir(lento + div, 3)    # las convergentes tardan > X  -> Ninguna
+        pasos = [_pasos_grad(e) for e in etas]
+        candidatas = [(j, int(p)) for j, p in enumerate(pasos) if p is not None and p <= X]
+        if not candidatas:
+            idx_correcto = 3                   # opción "Ninguna de las anteriores"
+        elif meta == 'más rápido':
+            idx_correcto = builtins.min(candidatas, key=lambda x: x[1])[0]
+        else:
+            idx_correcto = builtins.max(candidatas, key=lambda x: x[1])[0]
+        titulo = 'Comportamiento de convergencia'
+        cuerpo = (f'En el widget (con $x_0=-2.0$) prueba cada $\\eta$ y cuenta cuántas veces presionas '
+                  f'**"Siguiente Iteración"** hasta que se alcance la convergencia ($|x-3|\\le 10^{{-4}}$).'
+                  f'<br><br>¿Cuál $\\eta$ converge **{meta}**, lográndolo en a lo más {X} pasos? '
+                  r'(si ninguna converge en ≤ ' + str(X) + ' pasos, elige "Ninguna de las anteriores").')
+
+    opciones = [f'η = {e:g}' for e in etas]
+    if pedir == 'converge':
+        opciones.append('Ninguna de las anteriores')
+    orden = list(range(len(opciones)))
+    rng.shuffle(orden)
+    opciones_sh = [opciones[k] for k in orden]
+    # recalcular índice correcto tras barajar
+    if pedir == 'diverge':
+        val_correcta = f'η = {etas[correcta]:g}'
+        idx = opciones_sh.index(val_correcta)
+    else:
+        idx = opciones_sh.index(opciones[idx_correcto])
 
     return ({
-        'titulo': 'Comportamiento de divergencia',
+        'titulo': titulo,
         'tipo': 'opcion',
-        'texto': (
-            r'Utiliza el widget interactivo del descenso del gradiente. Prueba los siguientes '
-            r'valores de paso ($\eta$) manteniendo $x_0 = -2.0$ y presiona varias veces **"Siguiente Iteración"**.'
-            r'<br><br>'
-            r'¿Con cuál de estos valores de $\eta$ el método **diverge** (el error crece sin control o se dispara la gráfica)?'
-        ),
-        'opciones': opciones
-    }, idx_correcto)
+        'texto': cuerpo,
+        'opciones': opciones_sh
+    }, idx)
 
 
 BANCO_DIVERGENCIA = [_p_divergencia]
@@ -287,8 +335,11 @@ BANCO_DIVERGENCIA = [_p_divergencia]
 
 # --- Matriz: relacionar cada FILA con su COLUMNA (radio por fila) -------
 def _p_matriz_errores(rng):
-    filas = ['|x_v − x_a|', 'E_a / |x_v|', 'E_r × 100',
-             'Redondear π a 3.1416', 'Cortar π en 3.1415']
+    filas = [r'$|x_v - x_a|$',
+             r'$\dfrac{E_a}{|x_v|}$',
+             r'$E_r \times 100$',
+             'Redondear $\\pi$ a 3.1416',
+             'Cortar $\\pi$ en 3.1415']
     cat_fila = ['Error absoluto', 'Error relativo', 'Error porcentual',
                 'Redondeo', 'Truncamiento']
     col_base = ['Error absoluto', 'Error relativo', 'Error porcentual',
@@ -416,6 +467,13 @@ def _render_pregunta(i, p, peso=None, total=None):
         display(Markdown(f"Define la función `{p['funcion']}` en una celda de código y ejecútala."))
 
 
+def _etiqueta(texto):
+    """Etiqueta en HTML que además puede renderizar LaTeX ($...$) si el entorno lo soporta."""
+    import ipywidgets as widgets
+    H = getattr(widgets, 'HTMLMath', None) or widgets.HTML
+    return H(value=f'<div style="margin-top:10px;font-weight:bold">{texto}</div>')
+
+
 def _crear_widget_respuesta(i, p, marco):
     """Crea y muestra el widget de respuesta; lo guarda como resp_i en el notebook."""
     import ipywidgets as widgets
@@ -446,13 +504,12 @@ def _crear_widget_respuesta(i, p, marco):
         marco.f_globals['resp_' + str(i)] = w
         display(w)
     elif t == 'matriz':
-        # Cada FILA (fórmula/operación) arriba y, debajo, un desplegable con
-        # la COLUMNA (tipo de error) que le corresponde. Igual que "clasificar".
+        # Cada FILA arriba (Markdown, para que renderice LaTeX) y, debajo, su
+        # desplegable con la COLUMNA (tipo de error) que corresponde.
         cols = p['columnas']
         ds = []
-        hijos = []
         for fila_lbl in p['filas']:
-            hijos.append(widgets.HTML(f'<div style="margin-top:8px;font-weight:bold">{fila_lbl}</div>'))
+            display(Markdown(f'{fila_lbl}'))
             d = widgets.Dropdown(
                 options=[(c, k) for k, c in enumerate(cols)],
                 value=None,
@@ -460,17 +517,14 @@ def _crear_widget_respuesta(i, p, marco):
                 layout=widgets.Layout(width='540px'),
             )
             ds.append(d)
-            hijos.append(d)
+            display(d)
         marco.f_globals['resp_' + str(i)] = ds
-        display(widgets.VBox(hijos))
     elif t in ('clasificar', 'ordenar'):
-        # Un ítem por línea: el texto del ítem arriba y su desplegable abajo,
-        # con ancho suficiente para que se lea la opción elegida.
+        # Un ítem por línea: su texto (Markdown → LaTeX) arriba y el desplegable abajo.
         opcs = p.get('opciones') or p.get('categorias') or []
         ds = []
-        hijos = []
         for it in p['items']:
-            hijos.append(widgets.HTML(f'<div style="margin-top:8px;font-weight:bold">{it}</div>'))
+            display(Markdown(f'{it}'))
             d = widgets.Dropdown(
                 options=[(o, k) for k, o in enumerate(opcs)],
                 value=None,
@@ -478,9 +532,8 @@ def _crear_widget_respuesta(i, p, marco):
                 layout=widgets.Layout(width='540px'),
             )
             ds.append(d)
-            hijos.append(d)
+            display(d)
         marco.f_globals['resp_' + str(i)] = ds
-        display(widgets.VBox(hijos))
     elif t == 'completa':
         txs = []
         for h in p['huecos']:
@@ -681,7 +734,8 @@ def _sincronizar_intento(alumno, forzar=False):
             linea = f'🎯 Semilla {_INTENTO} para NC {nc}'
             if d.get('estado'):
                 linea += '  ·  ' + str(d.get('estado'))
-            print(linea)
+            if debug:      # solo el profesor (debug local) ve la semilla/estado
+                print(linea)
         elif debug:
             # En modo debug se ignora el error de ventana del servidor
             _BLOQUEADO = None
