@@ -5,8 +5,8 @@ __pycache__/
 
 # --- Herramientas de profesor ---
 # NO se publica;
-#profe/
-#U1_Examen.ipynb
+profe/
+U1_Examen.ipynb
 
 # --- Sistema ---
 .DS_Store
