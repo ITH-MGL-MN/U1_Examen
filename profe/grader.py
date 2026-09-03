@@ -110,16 +110,22 @@ BANCO_FLOAT = [_p_float_01, _p_float_02, _p_float_03]
 
 
 # --- 1.1 Pregunta 2: escribir un algoritmo (función) ------------------
-def _p_suma_cuadrados(rng):
+def _p_suma_potencias(rng):
     n = int(rng.integers(4, 9))
-    casos = [(3, 14.0), (n, float(builtins.sum(i * i for i in range(1, n + 1))))]
+    c = int(rng.choice([2, 3]))          # coeficiente que multiplica a i^p
+    p = int(rng.choice([2, 3]))          # exponente
+
+    def valor(m):
+        return float(builtins.sum(c * (i ** p) for i in range(1, m + 1)))
+
+    casos = [(3, valor(3)), (n, valor(n))]
+    texto = ('Define la función `algoritmo(n)` que regrese '
+             rf'$\sum_{{i=1}}^{{n}} {c}\cdot i^{{{p}}}$ usando un bucle `for`.')
     return ({'titulo': 'Escribe un algoritmo (función)', 'tipo': 'funcion',
-             'texto': 'Define la función `suma_cuadrados(n)` que regrese '
-                      r'$\sum_{i=1}^{n} i^2$ usando un bucle `for`.',
-             'funcion': 'suma_cuadrados', 'casos': casos}, None)
+             'funcion': 'algoritmo', 'texto': texto, 'casos': casos}, None)
 
 
-BANCO_SUMA = [_p_suma_cuadrados]
+BANCO_SUMA = [_p_suma_potencias]
 
 
 # --- 1.1 Pregunta 3: relacionar conceptos (con aleatorización real) ----
@@ -155,14 +161,30 @@ def _p_parejas_conceptos(rng):
 BANCO_PAREJAS = [_p_parejas_conceptos]
 
 
-# --- 1.2 Pregunta 4: error absoluto (numérico) ------------------------
+# --- 1.2 Pregunta 4: error absoluto / relativo / porcentual (según rng) ---
 def _p_eabs(rng):
     xv = float(rng.integers(10, 100)) / 10.0          # 1.0 .. 9.9
     dx = float(rng.integers(1, 50)) / 100.0           # 0.01 .. 0.49
     xa = xv + dx
-    return ({'titulo': 'Error absoluto', 'tipo': 'simple',
-             'texto': rf'Con $x_v={xv:g}$ y $x_a={xa:g}$, calcula el error absoluto $E_a=|x_v-x_a|$.',
-             }, dx)
+    Ea = builtins.abs(xv - xa)
+    Er = Ea / builtins.abs(xv)
+
+    tipo = str(rng.choice(['absoluto', 'relativo', 'porcentual']))
+    if tipo == 'absoluto':
+        titulo = 'Error absoluto'
+        texto = rf'Con $x_v={xv:g}$ y $x_a={xa:g}$, calcula el error absoluto $E_a=|x_v-x_a|$.'
+        sol = Ea
+    elif tipo == 'relativo':
+        titulo = 'Error relativo'
+        texto = (rf'Con $x_v={xv:g}$ y $x_a={xa:g}$ (con $E_a=|x_v-x_a|={Ea:g}$), '
+                 rf'calcula el error relativo $E_r=E_a/|x_v|$.')
+        sol = Er
+    else:
+        titulo = 'Error porcentual'
+        texto = (rf'Con $x_v={xv:g}$ y $x_a={xa:g}$ (con $E_r={Er:g}$), '
+                 rf'calcula el error porcentual $E_p=E_r\times 100$.')
+        sol = Er * 100.0
+    return ({'titulo': titulo, 'tipo': 'simple', 'texto': texto}, sol)
 
 
 BANCO_EABS = [_p_eabs]
